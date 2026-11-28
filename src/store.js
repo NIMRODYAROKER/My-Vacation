@@ -684,7 +684,8 @@ export class Store {
         'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(it.file_name || 'file')}`,
         'cache-control': 'private, max-age=3600',
         'x-content-type-options': 'nosniff',
-        'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox",
+        // the browser's PDF viewer refuses to run in a sandboxed page (white screen), so PDFs skip the sandbox; they can only be shown inside this site
+        'content-security-policy': it.mime === 'application/pdf' ? "frame-ancestors 'self'" : "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox",
         'x-frame-options': 'SAMEORIGIN',
       },
     });

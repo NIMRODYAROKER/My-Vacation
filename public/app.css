@@ -418,16 +418,6 @@ html.nav-back::view-transition-new(root){animation-name:vt-in-back}
 .asheet .cancel:active{background:#f6e9ee}
 
 #homelist.swap{animation:fadeIn .35s var(--ease) both}
-html.vt-tab::view-transition-old(root){animation:vt-fade-out .3s var(--ease) both}
-html.vt-tab::view-transition-new(root){animation:vt-fade-in .45s var(--ease) both}
-html.vt-tab::view-transition-group(*){animation-duration:.65s;animation-timing-function:var(--ease)}
-html.vt-tab::view-transition-image-pair(*){overflow:hidden;border-radius:30px}
-html.vt-tab::view-transition-image-pair(root),html.vt-tab::view-transition-image-pair(scene),html.vt-tab::view-transition-image-pair(cta){overflow:visible;border-radius:0}
-html.vt-tab::view-transition-old(*),html.vt-tab::view-transition-new(*){height:100%;object-fit:none;object-position:right top;animation-duration:.45s}
-html.vt-tab::view-transition-old(tabseg){display:none}
-html.vt-tab::view-transition-new(tabseg){animation:none}
-@keyframes vt-fade-out{to{opacity:0}}
-@keyframes vt-fade-in{from{opacity:0}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}}
 .dategrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .dategrid .field{min-width:0}
@@ -439,4 +429,6 @@ html.vt-tab::view-transition-new(tabseg){animation:none}
 .fviewer-bar{display:flex;align-items:center;gap:12px;padding:calc(var(--safe-top) + 6px) 18px 6px;border-bottom:1px solid #f0dde4}
 .fviewer-bar .back{color:var(--ink-2)}
 .fviewer-t{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;color:var(--muted)}
+.fviewer-pic{flex:1;overflow:auto;display:grid;place-items:center;padding:16px 16px calc(var(--safe-bottom) + 16px);background:#fff}
+.fviewer-pic img{max-width:100%;max-height:100%;object-fit:contain;border-radius:18px}
 .fviewer-frame{flex:1;width:100%;border:0;background:#fff;padding-bottom:var(--safe-bottom)}

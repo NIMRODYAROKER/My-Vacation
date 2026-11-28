@@ -736,7 +736,7 @@ function openItem(d, it) {
       catch (ex) { sw.classList.toggle('on'); toast(ex.message); }
     };
     const op = s.querySelector('[data-open]');
-    if (op) op.onclick = () => openViewer(url, it.title || it.fileName || kindName[it.kind]);
+    if (op) op.onclick = () => openViewer(url, it.title || it.fileName || kindName[it.kind], it.mime);
     s.querySelector('[data-share]').onclick = () => shareItem(it);
     const cp = s.querySelector('[data-copy]');
     if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(it.body); toast('הועתק'); } catch { toast('לא הצלחנו להעתיק'); } };
@@ -753,11 +753,11 @@ function openItem(d, it) {
     if (ed) ed.onclick = () => openText('שם המסמך', it.title || '', 120, async (val) => { await api(`/items/${it.id}/update`, { title: val }); await refreshVac(v.id); render(); });
   });
 }
-function openViewer(url, title) {
+function openViewer(url, title, mime) {
   const w = document.createElement('div');
   w.className = 'fviewer';
   w.setAttribute('role', 'dialog');
-  w.innerHTML = `<div class="fviewer-bar"><button class="back" data-vback>${icon('back')}חזרה</button><span class="fviewer-t">${esc(title)}</span></div><iframe class="fviewer-frame" src="${url}" title="${esc(title)}"></iframe>`;
+  w.innerHTML = `<div class="fviewer-bar"><button class="back" data-vback>${icon('back')}חזרה</button><span class="fviewer-t">${esc(title)}</span></div>${String(mime || '').startsWith('image/') ? `<div class="fviewer-pic"><img src="${url}" alt=""></div>` : `<iframe class="fviewer-frame" src="${url}" title="${esc(title)}"></iframe>`}`;
   document.body.appendChild(w);
   requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('in')));
   const close = () => {
@@ -951,17 +951,25 @@ const actions = {
     mounts.seg();
     const box = $('#homelist');
     if (!box || !S.list) return render();
-    const seg = el.parentElement;
-    const swap = () => { $('#homelist').outerHTML = homeList(); name(true); };
-    // each vacation keeps its own name, so the big one shrinks into a slim row and the slim one grows in its place
-    const name = (on) => document.querySelectorAll('#homelist [data-act="open"]').forEach(b => { b.style.viewTransitionName = on ? 'hv-' + String(b.dataset.id).replace(/[^\w-]/g, '') : ''; });
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      box.outerHTML = homeList(); $('#homelist').classList.add('swap'); return;
-    }
-    name(true); seg.style.viewTransitionName = 'tabseg';
-    document.documentElement.classList.add('vt-tab');
-    const t = document.startViewTransition(swap);
-    t.finished.finally(() => { name(false); seg.style.viewTransitionName = ''; document.documentElement.classList.remove('vt-tab'); });
+    // only the vacations move: each one slides from its old place and size to its new one; nothing else on the page is touched
+    const before = new Map();
+    box.querySelectorAll('[data-act="open"]').forEach(b => before.set(b.dataset.id, b.getBoundingClientRect()));
+    box.outerHTML = homeList();
+    const nb = $('#homelist');
+    if (!nb.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { nb.classList.add('swap'); return; }
+    const ease = 'cubic-bezier(.22,1,.36,1)';
+    nb.querySelectorAll('[data-act="open"]').forEach(b => {
+      const o = before.get(b.dataset.id);
+      if (!o) { b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: ease }); return; }
+      const n = b.getBoundingClientRect();
+      if (!n.width || !n.height) return;
+      b.animate([
+        { transformOrigin: '0 0', transform: `translate(${o.left - n.left}px,${o.top - n.top}px) scale(${o.width / n.width},${o.height / n.height})` },
+        { transformOrigin: '0 0', transform: 'none' },
+      ], { duration: 560, easing: ease });
+      [...b.children].forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .35 }, { opacity: 1 }], { duration: 560, easing: 'ease-out' }));
+    });
+    nb.querySelectorAll('.lbl,.empty').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 180, easing: ease, fill: 'backwards' }));
   },
   filter: (el) => { S.filter = el.dataset.v === 'mine' ? 'mine' : 'all'; render(); },
   costview: (el) => { S.costView = el.dataset.v; render(); },
