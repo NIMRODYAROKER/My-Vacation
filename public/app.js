@@ -757,17 +757,49 @@ function openViewer(url, title, mime) {
   const w = document.createElement('div');
   w.className = 'fviewer';
   w.setAttribute('role', 'dialog');
-  w.innerHTML = `<div class="fviewer-bar"><button class="back" data-vback>${icon('back')}חזרה</button><span class="fviewer-t">${esc(title)}</span></div>${String(mime || '').startsWith('image/') ? `<div class="fviewer-pic"><img src="${url}" alt=""></div>` : `<iframe class="fviewer-frame" src="${url}" title="${esc(title)}"></iframe>`}`;
+  const src = url + '?v=2'; // skip copies the phone kept from before files could be shown here
+  const isImg = String(mime || '').startsWith('image/');
+  w.innerHTML = `<div class="fviewer-bar"><button class="back" data-vback>${icon('back')}חזרה</button><span class="fviewer-t">${esc(title)}</span></div>${isImg ? `<div class="fviewer-pic"><img src="${src}" alt=""></div>` : `<div class="fviewer-doc"><div class="fviewer-load">טוען…</div></div>`}`;
   document.body.appendChild(w);
   requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('in')));
+  let alive = true, pdf = null;
   const close = () => {
+    alive = false;
     w.classList.remove('in');
     document.removeEventListener('keydown', onKey);
+    if (pdf) pdf.destroy().catch(() => { });
     setTimeout(() => w.remove(), 450);
   };
   const onKey = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   w.querySelector('[data-vback]').onclick = close;
+  if (!isImg) showPdf(w.querySelector('.fviewer-doc'), src, () => alive, d => { pdf = d; });
+}
+// draw every PDF page at the width of the screen, so nothing needs to be dragged sideways
+async function showPdf(box, src, alive, keep) {
+  try {
+    const lib = await import('/vendor/pdfjs/pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+    const doc = await lib.getDocument({ url: src, withCredentials: true, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/' }).promise;
+    keep(doc);
+    if (!alive()) return doc.destroy();
+    box.innerHTML = '';
+    const width = Math.max(200, box.clientWidth - 24);
+    const ratio = Math.min(window.devicePixelRatio || 1, 3);
+    for (let n = 1; n <= doc.numPages && alive(); n++) {
+      const page = await doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: (width / base.width) * ratio });
+      const c = document.createElement('canvas');
+      c.className = 'fviewer-page';
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.style.aspectRatio = `${vp.width} / ${vp.height}`;
+      box.appendChild(c);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    }
+  } catch {
+    if (alive()) box.innerHTML = `<iframe class="fviewer-frame" src="${src}" title=""></iframe>`;
+  }
 }
 async function shareItem(it) {
   const title = it.title || it.fileName || kindName[it.kind];
