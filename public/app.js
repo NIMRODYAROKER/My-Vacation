@@ -61,9 +61,12 @@ const fmtMoney = (n, cur = 'ILS') => {
 const MONTHS = ['בינואר', 'בפברואר', 'במרץ', 'באפריל', 'במאי', 'ביוני', 'ביולי', 'באוגוסט', 'בספטמבר', 'באוקטובר', 'בנובמבר', 'בדצמבר'];
 const MONTHS_PLAIN = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 function dateRange(s, e) {
-  if (!s) return '';
-  const a = new Date(s + 'T00:00'), b = e ? new Date(e + 'T00:00') : null;
-  if (!b || +a === +b) return `${a.getDate()} ${MONTHS[a.getMonth()]}`;
+  if (!s && !e) return '';
+  const one = (x) => { const d = new Date(x + 'T00:00'); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  if (!s) return 'חזרה ' + one(e);
+  if (!e) return 'יציאה ' + one(s);
+  const a = new Date(s + 'T00:00'), b = new Date(e + 'T00:00');
+  if (+a === +b) return `${a.getDate()} ${MONTHS[a.getMonth()]}`;
   if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${b.getDate()} ${MONTHS[a.getMonth()]}`;
   return `${a.getDate()} ${MONTHS[a.getMonth()]} – ${b.getDate()} ${MONTHS[b.getMonth()]}`;
 }
@@ -219,13 +222,17 @@ function greetText() {
 function homeList() {
   const { vacations } = S.list;
   const today = todayStr();
-  const shown = vacations.filter(v => S.tab === 'group' ? v.group : !v.group);
-  const upcoming = shown.filter(v => !v.end || v.end >= today);
-  const past = shown.filter(v => v.end && v.end < today).reverse();
+  const when = v => v.start || v.end || '9999';
+  const byDate = (a, b) => when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0;
+  const split = list => ({ up: list.filter(v => !v.end || v.end >= today).sort(byDate), past: list.filter(v => v.end && v.end < today).sort(byDate).reverse() });
+  const sel = S.tab === 'group';
+  const { up: upcoming, past } = split(vacations.filter(v => sel ? v.group : !v.group));
+  const oth = split(vacations.filter(v => sel ? !v.group : v.group));
+  const others = [...oth.up, ...oth.past];
   const feat = upcoming[0];
   const featHtml = feat ? (() => {
     const until = feat.start ? daysBetween(today, feat.start) : null;
-    const when = until === null ? 'בלי תאריכים' : until > 1 ? `בקרוב · עוד ${until} ימים` : until === 1 ? 'מחר טסים' : until === 0 ? 'היום טסים' : 'עכשיו בחופשה';
+    const when = until === null ? (feat.end ? 'בקרוב' : 'בלי תאריכים') : until > 1 ? `בקרוב · עוד ${until} ימים` : until === 1 ? 'מחר טסים' : until === 0 ? 'היום טסים' : 'עכשיו בחופשה';
     return `<p class="lbl">${when}</p>
       <button class="vcard glass" data-act="open" data-id="${feat.id}">
         ${feat.notes ? `<span class="chip gold badge">${feat.notes === 1 ? 'תזכורת אחת' : feat.notes + ' תזכורות'}</span>` : ''}
@@ -234,12 +241,14 @@ function homeList() {
         <div class="chips"><span class="chip">${feat.items} מסמכים</span>${feat.total ? `<span class="chip">${fmtMoney(feat.total)}</span>` : ''}${feat.group ? `<span class="chip">${feat.members} חברים</span>` : ''}</div>
       </button>`;
   })() : '';
-  const mini = (v) => `<button class="vmini glass" data-act="open" data-id="${v.id}"><b>${esc(v.name)}</b><span>${v.start ? monthYear(v.start) : esc(v.countries.join(', '))}</span></button>`;
+  const mini = (v) => `<button class="vmini glass" data-act="open" data-id="${v.id}"><b>${esc(v.name)}</b><span>${v.start || v.end ? monthYear(v.start || v.end) : esc(v.countries.join(', '))}</span></button>`;
+  const slim = (v) => `<button class="vslim" data-act="open" data-id="${v.id}"><b>${esc(v.name)}</b><span>${v.start || v.end ? monthYear(v.start || v.end) : esc(v.countries.join(', '))}</span></button>`;
   const rest = upcoming.slice(1);
   return `<div id="homelist" style="color:#fff;margin-top:${feat ? '34vh' : '0'}">
       ${feat ? featHtml : `<div class="empty homehero"><h3>${S.tab === 'group' ? 'עוד אין חופשות עם חברים' : 'לאן טסים?'}</h3><p>${S.tab === 'group' ? 'פותחים חופשה חדשה ומזמינים אליה חברים.' : 'פותחים חופשה ומכניסים אליה טיסות, מגורים, קבלות ומחירים.'}</p></div>`}
       ${rest.length ? `<p class="lbl">החופשות הבאות</p><div class="vgrid">${rest.map(mini).join('')}</div>` : ''}
       ${past.length ? `<p class="lbl">היינו שם</p><div class="vgrid">${past.map(mini).join('')}</div>` : ''}
+      ${others.length ? `<p class="lbl">${sel ? 'חופשות שלי' : 'חופשות קבוצתיות'}</p><div class="vslims">${others.map(slim).join('')}</div>` : ''}
     </div>`;
 }
 
@@ -268,8 +277,8 @@ function viewWizard() {
       <div class="sugg" id="sugg"></div><span data-mount="countries"></span>`;
   } else if (w.step === 1) {
     const n = w.start && w.end ? daysBetween(w.start, w.end) : null;
-    body = `<h1 class="q">מתי?</h1><p class="qsub">אפשר גם לדלג ולהוסיף אחר כך</p>
-      <div class="dates"><label class="datebox"><span>יציאה</span><input type="date" id="ds" value="${esc(w.start)}"></label><label class="datebox"><span>חזרה</span><input type="date" id="de" value="${esc(w.end)}" min="${esc(w.start)}"></label></div>
+    body = `<h1 class="q">מתי?</h1><p class="qsub">אפשר לבחור רק אחד מהם, או לדלג ולהוסיף אחר כך</p>
+      <div class="dates"><label class="datebox"><span>יציאה</span><input type="date" id="ds" value="${esc(w.start)}" ${w.end ? `max="${esc(w.end)}"` : ''}></label><label class="datebox"><span>חזרה</span><input type="date" id="de" value="${esc(w.end)}" ${w.start ? `min="${esc(w.start)}"` : ''}></label></div>
       <p class="nights" id="nights">${n !== null && n >= 0 ? (n === 0 ? 'יום אחד' : n === 1 ? 'לילה אחד' : n + ' לילות') : ''}</p><span data-mount="dates"></span>`;
   } else if (w.step === 2) {
     const fr = S.friends?.friends || [];
@@ -278,7 +287,7 @@ function viewWizard() {
       ${w.withFriends ? (fr.length ? `<div class="friendpick">${fr.map(f => `<button class="${w.friends.includes(f.id) ? 'on' : ''}" data-act="w-friend" data-id="${f.id}">${avatar(f, 'sm')}${esc(f.name)}</button>`).join('')}</div>`
         : `<p class="qsub" style="text-align:center;margin-top:22px">עוד אין לך חברים באתר. אפשר להוסיף אותם בדף החברים ולהזמין אותם לחופשה אחר כך.</p>`) : ''}`;
   } else {
-    if (!w.name) w.name = `${w.countries[0] || 'חופשה'}${w.start ? ' ' + new Date(w.start + 'T00:00').getFullYear() : ''}`;
+    if (!w.name) w.name = `${w.countries[0] || 'חופשה'}${w.start || w.end ? ' ' + new Date((w.start || w.end) + 'T00:00').getFullYear() : ''}`;
     body = `<h1 class="q">איך נקרא לה?</h1><p class="qsub">${esc([w.countries.join(', '), dateRange(w.start, w.end)].filter(Boolean).join(' · '))}</p>
       <input class="input" id="wname" value="${esc(w.name)}" maxlength="60" style="margin-top:26px;height:64px;font-size:22px;font-weight:600">
       <p class="err" data-err></p>`;
@@ -287,7 +296,7 @@ function viewWizard() {
     <div class="top"><button class="back" data-act="${w.step ? 'w-prev' : 'w-cancel'}">${icon('back')}${w.step ? 'הקודם' : 'ביטול'}</button><span style="font-size:14px;opacity:.8">${w.step + 1} מתוך ${steps}</span></div>
     ${flight}
     <div class="step ${w.dir < 0 ? 'back-in' : ''}">${body}</div>
-    <div class="wiz-foot"><button class="btn block" data-act="${w.step === steps - 1 ? 'w-done' : 'w-next'}">${w.step === steps - 1 ? 'יוצאים לדרך' : w.step === 1 && !w.start ? 'דילוג' : 'הבא'}</button></div>
+    <div class="wiz-foot"><button class="btn block" data-act="${w.step === steps - 1 ? 'w-done' : 'w-next'}">${w.step === steps - 1 ? 'יוצאים לדרך' : w.step === 1 && !w.start && !w.end ? 'דילוג' : 'הבא'}</button></div>
   </section>`;
 }
 
@@ -554,10 +563,7 @@ function bindToggle(s) {
   if (t) t.onclick = () => t.querySelector('.switch').classList.toggle('on');
   return () => !!(t && t.querySelector('.switch.on'));
 }
-function guessCurrency(d) {
-  for (const c of d.vacation.countries) if (COUNTRIES[c]) return COUNTRIES[c];
-  return 'ILS';
-}
+function guessCurrency() { return 'ILS'; }
 function openAdd(d, topicId, kind) {
   const v = d.vacation;
   const topic = d.topics.find(t => t.id === topicId);
@@ -698,7 +704,8 @@ function openItem(d, it) {
       : `<div class="paper-note">${esc(it.body)}</div>`;
   const dn = it2 => it2.title || it2.fileName || kindName[it2.kind];
   const noPrice = !d.costs.some(c => c.itemId === it.id || (!c.itemId && c.topicId === it.topicId && (c.label || '') === dn(it)));
-  openSheet(`<div class="row" style="display:flex;gap:12px;align-items:center"><span class="blob ${it.kind}">${icon(kindIcon[it.kind])}</span><div style="flex:1;min-width:0"><h2 style="font-size:20px;overflow-wrap:anywhere">${esc(it.title || it.fileName || kindName[it.kind])}</h2><p class="muted">${kindName[it.kind]} · ${ago(it.created)}${!it.mine ? ' · ' + esc(it.by) : ''}</p></div></div>
+  openSheet(`<button class="back sheet-back" data-back>${icon('back')}חזרה</button>
+    <div class="row" style="display:flex;gap:12px;align-items:center"><span class="blob ${it.kind}">${icon(kindIcon[it.kind])}</span><div style="flex:1;min-width:0"><h2 style="font-size:20px;overflow-wrap:anywhere">${esc(it.title || it.fileName || kindName[it.kind])}</h2><p class="muted">${kindName[it.kind]} · ${ago(it.created)}${!it.mine ? ' · ' + esc(it.by) : ''}</p></div></div>
     ${content}
     ${(() => { const cs = d.costs.filter(c => c.itemId === it.id || (!c.itemId && c.topicId === it.topicId && (c.label || '') === dn(it))); return cs.length ? `<div class="item-prices">${cs.map(c => c.shared && c.split > 1
       ? `<button class="price-pill split" data-cost="${c.id}"><span><small>לכולם</small><b dir="ltr">${fmtMoney(c.amount, c.currency)}</b></span><i></i><span><small>ליחיד</small><b dir="ltr">${fmtMoney(Math.round(c.amount / c.split * 100) / 100, c.currency)}</b></span></button>`
@@ -710,6 +717,7 @@ function openItem(d, it) {
       ${noPrice ? `<button class="btn soft" data-price>${icon('coins')}מחיר</button>` : ''}
       ${it.mine ? `<button class="btn soft" data-edit>${icon('edit')}שם</button><button class="btn danger" data-del>${icon('trash')}מחיקה</button>` : ''}
     </div>`, (s, close) => {
+    s.querySelector('[data-back]').onclick = close;
     const t = s.querySelector('[data-toggle]');
     if (t) t.onclick = async () => {
       const sw = t.querySelector('.switch'); sw.classList.toggle('on');
@@ -875,12 +883,11 @@ const mounts = {
     const s = $('#ds'), e = $('#de');
     const upd = () => {
       S.wiz.start = s.value; S.wiz.end = e.value;
-      e.min = s.value;
-      if (s.value && e.value && e.value < s.value) { e.value = ''; S.wiz.end = ''; }
-      if (s.value && !e.value) e.value = '';
+      e.min = s.value; s.max = e.value;
+      if (s.value && e.value && e.value < s.value) { e.value = ''; S.wiz.end = ''; s.max = ''; }
       const n = s.value && e.value ? daysBetween(s.value, e.value) : null;
       $('#nights').textContent = n !== null && n >= 0 ? (n === 0 ? 'יום אחד' : n === 1 ? 'לילה אחד' : n + ' לילות') : '';
-      $('.wiz-foot .btn').textContent = s.value ? 'הבא' : 'דילוג';
+      $('.wiz-foot .btn').textContent = s.value || e.value ? 'הבא' : 'דילוג';
     };
     s.onchange = s.oninput = upd; e.onchange = e.oninput = upd;
   },
@@ -942,7 +949,6 @@ const actions = {
       const q = $('#csearch').value.trim();
       if (q) pickCountry(q); else { toast('בוחרים לפחות מדינה אחת'); return; }
     }
-    if (w.step === 1 && w.start && !w.end) w.end = w.start;
     if (w.step === 2 && w.withFriends && !w.friends.length && (S.friends?.friends || []).length) { toast('בוחרים חברים, או "רק אני"'); return; }
     wizStep(1);
   },
