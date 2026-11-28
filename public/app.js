@@ -767,8 +767,8 @@ function openViewer(url, title, mime) {
     alive = false;
     w.classList.remove('in');
     document.removeEventListener('keydown', onKey);
-    if (pdf) pdf.destroy().catch(() => { });
     setTimeout(() => w.remove(), 450);
+    try { if (pdf) Promise.resolve(pdf.destroy()).catch(() => { }); } catch { }
   };
   const onKey = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
@@ -780,9 +780,10 @@ async function showPdf(box, src, alive, keep) {
   try {
     const lib = await import('/vendor/pdfjs/pdf.min.mjs');
     lib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
-    const doc = await lib.getDocument({ url: src, withCredentials: true, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/' }).promise;
-    keep(doc);
-    if (!alive()) return doc.destroy();
+    const task = lib.getDocument({ url: src, withCredentials: true, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/' });
+    keep(task);
+    const doc = await task.promise;
+    if (!alive()) return;
     box.innerHTML = '';
     const width = Math.max(200, box.clientWidth - 24);
     const ratio = Math.min(window.devicePixelRatio || 1, 3);
