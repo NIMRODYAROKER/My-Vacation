@@ -64,7 +64,7 @@ body[data-scene=day] .glint,body[data-scene=night] .glint{opacity:0}
 
 /* ---------- app shell ---------- */
 #app{position:relative;z-index:1;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
-.page{min-height:100%;max-width:520px;margin:0 auto;padding:calc(var(--safe-top) + 22px) 22px calc(var(--safe-bottom) + 120px);position:relative}
+.page{min-height:100%;max-width:520px;margin:0 auto;padding:calc(var(--safe-top) + 22px) 22px calc(var(--safe-bottom) + 150px);position:relative}
 .page.full{padding-bottom:calc(var(--safe-bottom) + 30px)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
 .back{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;padding:10px 4px;color:inherit}
@@ -156,7 +156,7 @@ select.input{appearance:none;-webkit-appearance:none}
 .empty{text-align:center;padding:40px 20px 0}
 .empty h3{font-size:24px}
 .empty p{opacity:.85;margin-top:6px;line-height:1.5}
-.homehero{margin-top:22vh}
+.homehero{margin-top:10vh}
 
 /* ---------- vacation ---------- */
 .vhead{margin-top:6px}
@@ -418,6 +418,16 @@ html.nav-back::view-transition-new(root){animation-name:vt-in-back}
 .asheet .cancel:active{background:#f6e9ee}
 
 #homelist.swap{animation:fadeIn .35s var(--ease) both}
+html.vt-tab::view-transition-old(root){animation:vt-fade-out .3s var(--ease) both}
+html.vt-tab::view-transition-new(root){animation:vt-fade-in .45s var(--ease) both}
+html.vt-tab::view-transition-group(*){animation-duration:.65s;animation-timing-function:var(--ease)}
+html.vt-tab::view-transition-image-pair(*){overflow:hidden;border-radius:30px}
+html.vt-tab::view-transition-image-pair(root),html.vt-tab::view-transition-image-pair(scene),html.vt-tab::view-transition-image-pair(cta){overflow:visible;border-radius:0}
+html.vt-tab::view-transition-old(*),html.vt-tab::view-transition-new(*){height:100%;object-fit:none;object-position:right top;animation-duration:.45s}
+html.vt-tab::view-transition-old(tabseg){display:none}
+html.vt-tab::view-transition-new(tabseg){animation:none}
+@keyframes vt-fade-out{to{opacity:0}}
+@keyframes vt-fade-in{from{opacity:0}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}}
 .dategrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .dategrid .field{min-width:0}

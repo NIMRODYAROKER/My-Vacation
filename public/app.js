@@ -117,8 +117,19 @@ function go(hash, replace) {
 }
 window.addEventListener('hashchange', () => render());
 
-function render() {
+// load the next page's data before the transition starts, so the animation never freezes mid-way
+let navToken = 0;
+async function prefetch(h) {
+  if (!S.me) return;
+  const parts = h.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (!parts[0]) S.list = await api('/vacations');
+  else if (parts[0] === 'v' && parts[1] && !S.vac[parts[1]]) await loadVac(parts[1]);
+}
+async function render() {
   const h = location.hash || '#/';
+  const token = ++navToken;
+  if (current) { try { await prefetch(h); } catch { } }
+  if (token !== navToken) return;
   const back = depth(h) < depth(current || '#/');
   const first = !current;
   current = h;
@@ -151,7 +162,7 @@ async function route(h) {
   app.scrollTop = 0;
   try {
     switch (parts[0] || '') {
-      case '': setScene('dusk'); return paint(app, await viewHome());
+      case '': setScene('dusk'); return paint(app, await viewHome(!!S.list));
       case 'new': setScene('sky'); return paint(app, viewWizard());
       case 'friends': setScene('night'); return paint(app, await viewFriends());
       case 'me': setScene('night'); return paint(app, await viewMe());
@@ -244,7 +255,7 @@ function homeList() {
   const mini = (v) => `<button class="vmini glass" data-act="open" data-id="${v.id}"><b>${esc(v.name)}</b><span>${v.start || v.end ? monthYear(v.start || v.end) : esc(v.countries.join(', '))}</span></button>`;
   const slim = (v) => `<button class="vslim" data-act="open" data-id="${v.id}"><b>${esc(v.name)}</b><span>${v.start || v.end ? monthYear(v.start || v.end) : esc(v.countries.join(', '))}</span></button>`;
   const rest = upcoming.slice(1);
-  return `<div id="homelist" style="color:#fff;margin-top:${feat ? '34vh' : '0'}">
+  return `<div id="homelist" style="color:#fff;margin-top:${feat ? '9vh' : '0'}">
       ${feat ? featHtml : `<div class="empty homehero"><h3>${S.tab === 'group' ? 'עוד אין חופשות עם חברים' : 'לאן טסים?'}</h3><p>${S.tab === 'group' ? 'פותחים חופשה חדשה ומזמינים אליה חברים.' : 'פותחים חופשה ומכניסים אליה טיסות, מגורים, קבלות ומחירים.'}</p></div>`}
       ${rest.length ? `<p class="lbl">החופשות הבאות</p><div class="vgrid">${rest.map(mini).join('')}</div>` : ''}
       ${past.length ? `<p class="lbl">היינו שם</p><div class="vgrid">${past.map(mini).join('')}</div>` : ''}
@@ -922,8 +933,17 @@ const actions = {
     mounts.seg();
     const box = $('#homelist');
     if (!box || !S.list) return render();
-    box.outerHTML = homeList();
-    $('#homelist').classList.add('swap');
+    const seg = el.parentElement;
+    const swap = () => { $('#homelist').outerHTML = homeList(); name(true); };
+    // each vacation keeps its own name, so the big one shrinks into a slim row and the slim one grows in its place
+    const name = (on) => document.querySelectorAll('#homelist [data-act="open"]').forEach(b => { b.style.viewTransitionName = on ? 'hv-' + String(b.dataset.id).replace(/[^\w-]/g, '') : ''; });
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      box.outerHTML = homeList(); $('#homelist').classList.add('swap'); return;
+    }
+    name(true); seg.style.viewTransitionName = 'tabseg';
+    document.documentElement.classList.add('vt-tab');
+    const t = document.startViewTransition(swap);
+    t.finished.finally(() => { name(false); seg.style.viewTransitionName = ''; document.documentElement.classList.remove('vt-tab'); });
   },
   filter: (el) => { S.filter = el.dataset.v === 'mine' ? 'mine' : 'all'; render(); },
   costview: (el) => { S.costView = el.dataset.v; render(); },
