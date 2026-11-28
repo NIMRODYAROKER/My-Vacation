@@ -711,7 +711,7 @@ function openItem(d, it) {
   const v = d.vacation;
   const url = `/api/items/${it.id}/file`;
   const content = it.kind === 'image' ? `<img class="viewer-img" src="${url}" alt="">`
-    : it.kind === 'file' ? `<a class="btn soft block" style="margin-top:16px" href="${url}" target="_blank" rel="noopener">${icon('open')}פתיחת הקובץ</a>`
+    : it.kind === 'file' ? `<button class="btn soft block" style="margin-top:16px" data-open>${icon('open')}פתיחת הקובץ</button>`
       : `<div class="paper-note">${esc(it.body)}</div>`;
   const dn = it2 => it2.title || it2.fileName || kindName[it2.kind];
   const noPrice = !d.costs.some(c => c.itemId === it.id || (!c.itemId && c.topicId === it.topicId && (c.label || '') === dn(it)));
@@ -735,6 +735,8 @@ function openItem(d, it) {
       try { await api(`/items/${it.id}/update`, { shared: sw.classList.contains('on') }); await refreshVac(v.id); render(); toast(sw.classList.contains('on') ? 'משותף לכולם, כולל המחיר' : 'רק בתיק שלך, כולל המחיר'); }
       catch (ex) { sw.classList.toggle('on'); toast(ex.message); }
     };
+    const op = s.querySelector('[data-open]');
+    if (op) op.onclick = () => openViewer(url, it.title || it.fileName || kindName[it.kind]);
     s.querySelector('[data-share]').onclick = () => shareItem(it);
     const cp = s.querySelector('[data-copy]');
     if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(it.body); toast('הועתק'); } catch { toast('לא הצלחנו להעתיק'); } };
@@ -750,6 +752,22 @@ function openItem(d, it) {
     const ed = s.querySelector('[data-edit]');
     if (ed) ed.onclick = () => openText('שם המסמך', it.title || '', 120, async (val) => { await api(`/items/${it.id}/update`, { title: val }); await refreshVac(v.id); render(); });
   });
+}
+function openViewer(url, title) {
+  const w = document.createElement('div');
+  w.className = 'fviewer';
+  w.setAttribute('role', 'dialog');
+  w.innerHTML = `<div class="fviewer-bar"><button class="back" data-vback>${icon('back')}חזרה</button><span class="fviewer-t">${esc(title)}</span></div><iframe class="fviewer-frame" src="${url}" title="${esc(title)}"></iframe>`;
+  document.body.appendChild(w);
+  requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('in')));
+  const close = () => {
+    w.classList.remove('in');
+    document.removeEventListener('keydown', onKey);
+    setTimeout(() => w.remove(), 450);
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  w.querySelector('[data-vback]').onclick = close;
 }
 async function shareItem(it) {
   const title = it.title || it.fileName || kindName[it.kind];
