@@ -585,6 +585,8 @@ function openAdd(d, topicId, kind) {
       ${isFile ? `<label class="btn soft block" style="margin-top:16px;cursor:pointer">${icon(kind === 'image' ? 'image' : 'file')}<span data-fname>${kind === 'image' ? 'בחירת תמונה או צילום מסך' : 'בחירת תמונה או קובץ'}</span>
           <input type="file" name="file" accept="${kind === 'image' ? 'image/*' : 'application/pdf,image/*'}" class="sr" required></label>` : ''}
       <label class="field"><span>כותרת</span><input class="input" name="title" maxlength="120" placeholder="${kind === 'email' ? 'למשל: אישור הזמנה – אל על' : kind === 'message' ? 'למשל: פרטי המעבורת' : 'למשל: כרטיס טיסה הלוך'}"></label>
+      ${isFile ? `<button type="button" class="add-more" data-more>${icon('plus')}הוספת פירוט או הדבקת הודעה</button>
+        <label class="field" data-morebox hidden><span class="paste-row">פירוט או הודעה<button type="button" class="paste-btn" data-paste>${icon('copy')}הדבקה</button></span><textarea class="input" name="body" maxlength="20000"></textarea></label>` : ''}
       ${!isFile ? `<label class="field"><span${kind === 'email' ? ' class="paste-row"' : ''}>${kind === 'email' ? 'מעתיקים את המייל ומדביקים כאן' : 'מעתיקים את ההודעה ומדביקים כאן'}${kind === 'email' ? `<button type="button" class="paste-btn" data-paste>${icon('copy')}הדבקה</button>` : ''}</span><textarea class="input" name="body" maxlength="20000" required></textarea></label>` : ''}
       <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:10px">
         <label class="field"><span>מחיר (לא חובה)</span><input class="input" name="amount" inputmode="decimal" dir="ltr" placeholder="0"></label>
@@ -595,13 +597,15 @@ function openAdd(d, topicId, kind) {
       <button class="btn block" style="margin-top:6px">שמירה</button>
     </form>`, (s, close) => {
     const isShared = bindToggle(s);
+    const more = s.querySelector('[data-more]');
+    if (more) more.onclick = () => { more.hidden = true; const b = s.querySelector('[data-morebox]'); b.hidden = false; b.querySelector('textarea').focus(); };
     const pb = s.querySelector('[data-paste]');
     if (pb) pb.onclick = async (e) => {
       e.preventDefault();
       const ta = s.querySelector('[name=body]');
       try {
         const txt = await navigator.clipboard.readText();
-        if (!txt.trim()) { toast('אין טקסט מועתק – קודם מעתיקים את המייל'); return; }
+        if (!txt.trim()) { toast('אין טקסט מועתק – קודם מעתיקים את ההודעה'); return; }
         ta.value = txt.slice(0, 20000);
         toast('הודבק');
       } catch { ta.focus(); toast('לא הצלחנו להדביק – לחיצה ארוכה בתיבה ו"הדבק"'); }
@@ -630,7 +634,7 @@ function openAdd(d, topicId, kind) {
           f = await compressImage(f);
           if (f.size > 10 * 1024 * 1024) throw new Error('הקובץ גדול מדי (עד 10MB)');
           const fd = new FormData();
-          fd.set('topicId', topicId); fd.set('kind', kind === 'file' && /^image\//.test(f.type) ? 'image' : kind); fd.set('title', form.title.value); fd.set('shared', isShared() ? '1' : '0'); fd.set('file', f, f.name);
+          fd.set('topicId', topicId); fd.set('kind', kind === 'file' && /^image\//.test(f.type) ? 'image' : kind); fd.set('title', form.title.value); fd.set('shared', isShared() ? '1' : '0'); fd.set('body', form.body ? form.body.value : ''); fd.set('file', f, f.name);
           res = await api(`/vacations/${v.id}/items`, fd);
         } else {
           res = await api(`/vacations/${v.id}/items`, { topicId, kind, title: form.title.value, body: form.body.value, shared: isShared() });
@@ -724,11 +728,12 @@ function openItem(d, it) {
   const content = it.kind === 'image' ? `<img class="viewer-img" src="${url}" alt="">`
     : it.kind === 'file' ? `<button class="btn soft block" style="margin-top:16px" data-open>${icon('open')}פתיחת הקובץ</button>`
       : `<div class="paper-note">${esc(it.body)}</div>`;
+  const extra = (it.kind === 'image' || it.kind === 'file') && it.body ? `<div class="paper-note">${esc(it.body)}</div>` : '';
   const dn = it2 => it2.title || it2.fileName || kindName[it2.kind];
   const noPrice = !d.costs.some(c => c.itemId === it.id || (!c.itemId && c.topicId === it.topicId && (c.label || '') === dn(it)));
   openSheet(`<button class="back sheet-back" data-back>${icon('back')}חזרה</button>
     <div class="row" style="display:flex;gap:12px;align-items:center"><span class="blob ${it.kind}">${icon(kindIcon[it.kind])}</span><div style="flex:1;min-width:0"><h2 style="font-size:20px;overflow-wrap:anywhere">${esc(it.title || it.fileName || kindName[it.kind])}</h2><p class="muted">${kindName[it.kind]} · ${ago(it.created)}${!it.mine ? ' · ' + esc(it.by) : ''}</p></div></div>
-    ${content}
+    ${content}${extra}
     ${(() => { const cs = d.costs.filter(c => c.itemId === it.id || (!c.itemId && c.topicId === it.topicId && (c.label || '') === dn(it))); return cs.length ? `<div class="item-prices">${cs.map(c => c.shared && c.split > 1
       ? `<button class="price-pill split" data-cost="${c.id}"><span><small>לכולם</small><b dir="ltr">${fmtMoney(c.amount, c.currency)}</b></span><i></i><span><small>ליחיד</small><b dir="ltr">${fmtMoney(Math.round(c.amount / c.split * 100) / 100, c.currency)}</b></span></button>`
       : `<button class="price-pill" data-cost="${c.id}"><b>${fmtMoney(c.amount, c.currency)}</b>${c.currency !== 'ILS' && c.ils !== null ? `<small>≈ ${fmtMoney(Math.round(c.ils))}</small>` : ''}</button>`).join('')}</div>` : ''; })()}

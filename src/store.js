@@ -625,6 +625,7 @@ export class Store {
     if (kind === 'email' || kind === 'message') {
       body = str(f.body, { min: 1, max: 20000, name: 'טקסט' });
     } else {
+      body = str(f.body, { max: 20000, name: 'פירוט' }) || null;
       const file = f.file;
       if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function') fail(400, 'לא נבחר קובץ');
       if (file.size > MAX_FILE) fail(413, 'הקובץ גדול מדי (עד 10MB)');
