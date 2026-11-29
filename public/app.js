@@ -780,7 +780,7 @@ async function showPdf(box, src, alive, keep) {
   try {
     const lib = await import('/vendor/pdfjs/pdf.min.mjs');
     lib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
-    const task = lib.getDocument({ url: src, withCredentials: true, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/', cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, useSystemFonts: true });
+    const task = lib.getDocument({ url: src, withCredentials: true, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/', cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, useSystemFonts: false, disableFontFace: true });
     keep(task);
     const doc = await task.promise;
     if (!alive()) return;
