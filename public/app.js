@@ -585,7 +585,7 @@ function openAdd(d, topicId, kind) {
       ${isFile ? `<label class="btn soft block" style="margin-top:16px;cursor:pointer">${icon(kind === 'image' ? 'image' : 'file')}<span data-fname>${kind === 'image' ? 'בחירת תמונה או צילום מסך' : 'בחירת קובץ (PDF או תמונה)'}</span>
           <input type="file" name="file" accept="${kind === 'image' ? 'image/*' : 'application/pdf,image/*'}" class="sr" required></label>` : ''}
       <label class="field"><span>כותרת</span><input class="input" name="title" maxlength="120" placeholder="${kind === 'email' ? 'למשל: אישור הזמנה – אל על' : kind === 'message' ? 'למשל: פרטי המעבורת' : 'למשל: כרטיס טיסה הלוך'}"></label>
-      ${!isFile ? `<label class="field"><span>${kind === 'email' ? 'מעתיקים את המייל ומדביקים כאן' : 'מעתיקים את ההודעה ומדביקים כאן'}</span><textarea class="input" name="body" maxlength="20000" required></textarea></label>` : ''}
+      ${!isFile ? `<label class="field"><span${kind === 'email' ? ' class="paste-row"' : ''}>${kind === 'email' ? 'מעתיקים את המייל ומדביקים כאן' : 'מעתיקים את ההודעה ומדביקים כאן'}${kind === 'email' ? `<button type="button" class="paste-btn" data-paste>${icon('copy')}הדבקה</button>` : ''}</span><textarea class="input" name="body" maxlength="20000" required></textarea></label>` : ''}
       <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:10px">
         <label class="field"><span>מחיר (לא חובה)</span><input class="input" name="amount" inputmode="decimal" dir="ltr" placeholder="0"></label>
         <label class="field"><span>מטבע</span><select class="input" name="currency">${d.currencies.map(c => `<option value="${c}" ${c === guessCurrency(d) ? 'selected' : ''}>${CUR_NAMES[c] || c} (${c})</option>`).join('')}</select></label>
@@ -595,6 +595,17 @@ function openAdd(d, topicId, kind) {
       <button class="btn block" style="margin-top:6px">שמירה</button>
     </form>`, (s, close) => {
     const isShared = bindToggle(s);
+    const pb = s.querySelector('[data-paste]');
+    if (pb) pb.onclick = async (e) => {
+      e.preventDefault();
+      const ta = s.querySelector('[name=body]');
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (!txt.trim()) { toast('אין טקסט מועתק – קודם מעתיקים את המייל'); return; }
+        ta.value = txt.slice(0, 20000);
+        toast('הודבק');
+      } catch { ta.focus(); toast('לא הצלחנו להדביק – לחיצה ארוכה בתיבה ו"הדבק"'); }
+    };
     const fi = s.querySelector('input[type=file]');
     if (fi) fi.onchange = () => {
       const f = fi.files[0];
