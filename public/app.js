@@ -394,7 +394,7 @@ function viewTopic(d, tid) {
         <button class="act plain" data-act="t-edit" data-id="${t.id}">${icon('edit')}עריכה</button>
       </div>
       ${shareNotes.length ? `<div class="share-tags"><span class="share-h">החלק שלי במשותף</span>${shareNotes.map(noteRow).join('')}</div>` : ''}
-      ${items.length || loose.length ? `<div class="tiles">${items.map(docRow).join('')}${loose.map(costRow).join('')}</div>` : shareNotes.length ? '' : `<p class="hint">עוד אין כאן כלום. מעלים צילום של כרטיס, קובץ PDF, או מדביקים מייל והודעה.</p>`}
+      ${items.length || loose.length ? `<div class="tiles">${items.map(docRow).join('')}${loose.map(costRow).join('')}</div>` : shareNotes.length ? '' : `<p class="hint">עוד אין כאן כלום. מעלים צילום של כרטיס או קובץ PDF.</p>`}
     </section>
   </div>`;
 }
@@ -579,10 +579,10 @@ function openAdd(d, topicId, kind) {
   const v = d.vacation;
   const topic = d.topics.find(t => t.id === topicId);
   const isFile = kind === 'file' || kind === 'image';
-  const title = { file: 'הוספת קובץ', image: 'הוספת תמונה', email: 'הוספת מייל', message: 'הוספת הודעה' }[kind];
+  const title = { file: 'הוספת מסמך', image: 'הוספת תמונה', email: 'הוספת מייל', message: 'הוספת הודעה' }[kind];
   openSheet(`<h2>${title}</h2><p class="muted">${esc(topic.name)}</p>
     <form data-f>
-      ${isFile ? `<label class="btn soft block" style="margin-top:16px;cursor:pointer">${icon(kind === 'image' ? 'image' : 'file')}<span data-fname>${kind === 'image' ? 'בחירת תמונה או צילום מסך' : 'בחירת קובץ (PDF או תמונה)'}</span>
+      ${isFile ? `<label class="btn soft block" style="margin-top:16px;cursor:pointer">${icon(kind === 'image' ? 'image' : 'file')}<span data-fname>${kind === 'image' ? 'בחירת תמונה או צילום מסך' : 'בחירת תמונה או קובץ'}</span>
           <input type="file" name="file" accept="${kind === 'image' ? 'image/*' : 'application/pdf,image/*'}" class="sr" required></label>` : ''}
       <label class="field"><span>כותרת</span><input class="input" name="title" maxlength="120" placeholder="${kind === 'email' ? 'למשל: אישור הזמנה – אל על' : kind === 'message' ? 'למשל: פרטי המעבורת' : 'למשל: כרטיס טיסה הלוך'}"></label>
       ${!isFile ? `<label class="field"><span${kind === 'email' ? ' class="paste-row"' : ''}>${kind === 'email' ? 'מעתיקים את המייל ומדביקים כאן' : 'מעתיקים את ההודעה ומדביקים כאן'}${kind === 'email' ? `<button type="button" class="paste-btn" data-paste>${icon('copy')}הדבקה</button>` : ''}</span><textarea class="input" name="body" maxlength="20000" required></textarea></label>` : ''}
@@ -630,7 +630,7 @@ function openAdd(d, topicId, kind) {
           f = await compressImage(f);
           if (f.size > 10 * 1024 * 1024) throw new Error('הקובץ גדול מדי (עד 10MB)');
           const fd = new FormData();
-          fd.set('topicId', topicId); fd.set('kind', kind); fd.set('title', form.title.value); fd.set('shared', isShared() ? '1' : '0'); fd.set('file', f, f.name);
+          fd.set('topicId', topicId); fd.set('kind', kind === 'file' && /^image\//.test(f.type) ? 'image' : kind); fd.set('title', form.title.value); fd.set('shared', isShared() ? '1' : '0'); fd.set('file', f, f.name);
           res = await api(`/vacations/${v.id}/items`, fd);
         } else {
           res = await api(`/vacations/${v.id}/items`, { topicId, kind, title: form.title.value, body: form.body.value, shared: isShared() });
@@ -1022,7 +1022,7 @@ const actions = {
   't-add': () => openTopicEdit(curVac(), null),
   't-edit': (el) => { const d = curVac(); openTopicEdit(d, d.topics.find(t => t.id === el.dataset.id)); },
   'v-edit': () => openVacEdit(curVac()),
-  'add-menu': () => openAddMenu(curVac(), location.hash.split('/')[4]),
+  'add-menu': () => openAdd(curVac(), location.hash.split('/')[4], 'file'),
   'price-ask': async (el) => { const all = el.dataset.why === 'all'; if (await confirmSheet(all ? 'לכל המסמכים כבר יש מחיר' : 'עוד אין מסמכים בנושא', 'אפשר להוסיף בכל זאת מחיר כללי, בלי מסמך.', 'הוספת מחיר כללי', false)) go(el.dataset.h); },
   item: (el) => { const d = curVac(); openItem(d, d.items.find(i => i.id === el.dataset.id)); },
   cost: (el) => {
