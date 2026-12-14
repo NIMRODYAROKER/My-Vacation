@@ -94,11 +94,94 @@ async function api(path, body, opts = {}) {
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(body); }
   let res;
-  try { res = await fetch('/api' + path, init); } catch { throw new Error('אין חיבור לאינטרנט'); }
+  try { res = await fetch('/api' + path, init); } catch { markOffline(true); throw new Error(init.method === 'POST' ? 'בלי אינטרנט אפשר רק לצפות' : 'אין חיבור לאינטרנט'); }
+  markOffline(res.headers.get('x-mv-offline') === '1');
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !opts.quiet401) { S.me = null; go('#/login'); throw new Error(data.error || 'צריך להתחבר'); }
   if (!res.ok) throw new Error(data.error || 'משהו השתבש');
   return data;
+}
+
+// ---------- saved on the phone, for viewing without internet ----------
+// on/off is remembered per person on this phone; the saved copy is deleted on logout or when turned off
+const OFF_KEY = 'mv-offline', DATA_CACHE = 'mv-data', SHELL_CACHE = 'mv-shell-v1';
+const canOffline = () => 'caches' in window && 'serviceWorker' in navigator;
+function offPrefs() { try { return JSON.parse(localStorage.getItem(OFF_KEY)) || {}; } catch { return {}; } }
+function offPref() { return S.me ? offPrefs()[S.me.id] : undefined; }
+function setOffPref(on) { const p = offPrefs(); p[S.me.id] = !!on; try { localStorage.setItem(OFF_KEY, JSON.stringify(p)); } catch { } }
+async function dropOfflineData() { if ('caches' in window) await caches.delete(DATA_CACHE).catch(() => { }); }
+function markOffline(on) {
+  let bar = $('#offbar');
+  if (on && !bar) { bar = document.createElement('div'); bar.id = 'offbar'; bar.setAttribute('role', 'status'); bar.textContent = 'אין אינטרנט · רק צפייה'; document.body.appendChild(bar); }
+  if (bar) bar.classList.toggle('show', !!on);
+  document.body.classList.toggle('is-off', !!on); // nothing can be added without internet
+}
+window.addEventListener('offline', () => markOffline(true));
+window.addEventListener('online', () => { markOffline(false); scheduleSync(true); });
+let syncing = false, lastSync = 0, syncTimer, syncForce = false;
+function scheduleSync(force) {
+  if (force) syncForce = true;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncOffline, 2500);
+}
+async function syncOffline() {
+  if (syncing || !S.me || offPref() !== true || !canOffline() || !navigator.onLine) return;
+  if (!syncForce && Date.now() - lastSync < 60000) return;
+  syncing = true; syncForce = false;
+  try {
+    const c = await caches.open(DATA_CACHE);
+    const get = async (p) => {
+      const r = await fetch(p, { headers: { 'x-mv': '1' }, credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok || r.headers.get('x-mv-offline')) throw new Error('no');
+      await c.put(p, r.clone());
+      return r;
+    };
+    const keep = new Set(['/api/me', '/api/vacations', '/api/friends']);
+    await get('/api/me');
+    const list = await (await get('/api/vacations')).json();
+    await get('/api/friends').catch(() => { });
+    for (const v of list.vacations) {
+      const p = '/api/vacations/' + v.id;
+      keep.add(p);
+      const d = await (await get(p)).json();
+      for (const it of d.items) if (it.kind === 'file' || it.kind === 'image') {
+        const fp = `/api/items/${it.id}/file`;
+        keep.add(fp);
+        if (!(await c.match(fp))) await get(fp).catch(() => { });
+      }
+    }
+    // whatever is no longer his (deleted documents, vacations he left) is removed from the phone too
+    for (const req of await c.keys()) if (!keep.has(new URL(req.url).pathname)) await c.delete(req);
+    if (offPref() !== true || !S.me) await dropOfflineData();
+    // what the PDF viewer needs to show letters correctly without internet
+    const sh = await caches.open(SHELL_CACHE);
+    if (!(await sh.match('/vendor/pdfjs/files.json'))) {
+      const r = await fetch('/vendor/pdfjs/files.json');
+      if (r.ok) {
+        const files = await r.clone().json();
+        for (const f of files) if (!(await sh.match(f))) await sh.add(f).catch(() => { });
+        await sh.put('/vendor/pdfjs/files.json', r);
+      }
+    }
+    lastSync = Date.now();
+  } catch { } finally { syncing = false; }
+}
+function askOffline() {
+  if (!S.me || !canOffline() || offPref() !== undefined || S.askedOff || $('#layer .sheet')) return;
+  S.askedOff = true;
+  openSheet(`<h2>לשמור את החופשות בטלפון?</h2>
+    <p class="muted" style="margin-top:8px;line-height:1.5">ככה אפשר לפתוח את המסמכים, המחירים וההערות גם בלי אינטרנט, למשל בטיסה. בלי אינטרנט אפשר רק לצפות. אפשר לשנות את זה בכל רגע בדף החשבון.</p>
+    <div class="vactions"><button class="btn" data-yes>כן, לשמור</button><button class="btn soft" data-no>לא עכשיו</button></div>`, (s, close) => {
+    s.querySelector('[data-yes]').onclick = () => { close(); setOffline(true); };
+    s.querySelector('[data-no]').onclick = () => { setOffPref(false); close(); };
+  });
+}
+async function setOffline(on) {
+  setOffPref(on);
+  if (on) { await caches.open(DATA_CACHE).catch(() => { }); scheduleSync(true); toast('החופשות נשמרות בטלפון'); }
+  else { await dropOfflineData(); toast('המידע נמחק מהטלפון'); }
+  const sw = $('[data-act="off-toggle"] .switch');
+  if (sw) sw.classList.toggle('on', !!on);
 }
 
 // ---------- state ----------
@@ -162,7 +245,7 @@ async function route(h) {
   app.scrollTop = 0;
   try {
     switch (parts[0] || '') {
-      case '': setScene('dusk'); return paint(app, await viewHome(!!S.list));
+      case '': setScene('dusk'); paint(app, await viewHome(!!S.list)); scheduleSync(); setTimeout(askOffline, 900); return;
       case 'new': setScene('sky'); return paint(app, viewWizard());
       case 'friends': setScene('night'); return paint(app, await viewFriends());
       case 'me': setScene('night'); return paint(app, await viewMe());
@@ -191,7 +274,7 @@ function paint(app, html) {
   if (after && mounts[after.dataset.mount]) mounts[after.dataset.mount](after);
 }
 async function loadVac(id) { S.vac[id] = await api('/vacations/' + id); return S.vac[id]; }
-async function refreshVac(id) { await loadVac(id); S.list = null; }
+async function refreshVac(id) { await loadVac(id); S.list = null; scheduleSync(true); }
 
 // ---------- views: auth ----------
 function viewAuth(signup) {
@@ -499,6 +582,7 @@ async function viewMe() {
       <button class="ia" data-act="me-pass">${icon('lock')}<b>סיסמה</b></button>
       <button class="ia" data-act="logout">${icon('logout')}<b>יציאה</b></button>
     </div>
+    ${canOffline() ? `<button class="toggle off-toggle" data-act="off-toggle"><span>שמירה בטלפון<small>לצפייה במסמכים, במחירים ובהערות גם בלי אינטרנט</small></span><span class="switch ${offPref() === true ? 'on' : ''}"></span></button>` : ''}
     ${admin}
   </section>`;
 }
@@ -796,7 +880,12 @@ async function showPdf(box, src, alive, keep) {
   try {
     const lib = await import('/vendor/pdfjs/pdf.min.mjs');
     lib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
-    const task = lib.getDocument({ url: src, withCredentials: true, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/', cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, useSystemFonts: false, disableFontFace: true });
+    // the file is read here (not by the PDF reader) so it also works from the copy saved on the phone
+    const r = await fetch(src, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('no file');
+    const data = new Uint8Array(await r.arrayBuffer());
+    if (!alive()) return;
+    const task = lib.getDocument({ data, useWorkerFetch: false, isEvalSupported: false, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/', cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, useSystemFonts: false, disableFontFace: true });
     keep(task);
     const doc = await task.promise;
     if (!alive()) return;
@@ -1121,7 +1210,8 @@ const actions = {
       try { await api('/me/password', { old: e.target.old.value, password: e.target.password.value }); close(); toast('הסיסמה הוחלפה'); } catch (ex) { s.querySelector('[data-err]').textContent = ex.message; }
     };
   }),
-  logout: async () => { await api('/logout', {}).catch(() => { }); S.me = null; S.list = null; S.vac = {}; S.friends = null; go('#/login'); },
+  'off-toggle': () => setOffline(offPref() !== true),
+  logout: async () => { await api('/logout', {}).catch(() => { }); await dropOfflineData(); S.me = null; S.list = null; S.vac = {}; S.friends = null; go('#/login'); },
   'adm-reset': async (el) => {
     if (!(await confirmSheet('סיסמה זמנית', `ליצור סיסמה זמנית ל${el.dataset.name}? הסיסמה הנוכחית שלו תפסיק לעבוד רק כשהוא ייכנס עם הזמנית.`, 'יצירה', false))) return;
     try {
@@ -1160,7 +1250,8 @@ document.addEventListener('submit', async (e) => {
         if (body.password.length < 8) throw new Error('הסיסמה צריכה לפחות 8 תווים');
       }
       const r = await api('/' + kind, body, { quiet401: true });
-      S.me = r.user; S.mustChange = !!r.mustChange; S.list = null; S.vac = {};
+      S.me = r.user; S.mustChange = !!r.mustChange; S.list = null; S.vac = {}; S.askedOff = false;
+      await dropOfflineData(); // never keep another person's saved copy
       flyPlane();
       go(S.mustChange ? '#/newpass' : '#/');
     } else if (kind === 'newpass') {
@@ -1184,5 +1275,5 @@ window.addEventListener('resize', () => {
   clearTimeout(rz);
   rz = setTimeout(() => { const b = $('[data-mount=bubbles]'); if (b) { b.querySelector('.trail')?.remove(); mounts.bubbles(b); } }, 200);
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => { });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
 render();

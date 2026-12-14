@@ -445,3 +445,8 @@ html.nav-back::view-transition-new(root){animation-name:vt-in-back}
 .add-more:active{opacity:.5}
 .add-more svg{width:16px;height:16px}
 .add-more[hidden],.field[hidden]{display:none}
+
+.off-toggle{width:100%;margin-top:28px;text-align:right}
+#offbar{position:fixed;bottom:calc(var(--safe-bottom) + 22px);left:50%;transform:translate(-50%,180%);z-index:30;padding:7px 16px;border-radius:999px;background:rgba(40,20,50,.72);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;transition:transform .5s var(--spring),opacity .3s;pointer-events:none}
+#offbar.show{transform:translate(-50%,0);opacity:1}
+body.is-off .cta{display:none}
