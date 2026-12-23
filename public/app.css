@@ -20,8 +20,8 @@ svg{display:block}
 .sky-day{background:linear-gradient(180deg,#ffc29a 0%,#f8939a 34%,#c06fa4 62%,#3e3576 100%)}
 .sky-night{background:linear-gradient(180deg,#2f2a6a 0%,#5a438a 38%,#b8679c 72%,#ffae8c 100%)}
 body[data-scene=dusk] .sky-dusk,body[data-scene=sky] .sky-dusk,body[data-scene=day] .sky-day,body[data-scene=night] .sky-night{opacity:1}
-.stars{position:absolute;inset:0 0 50% 0;opacity:0;transition:opacity 1.6s;background-image:radial-gradient(1.6px 1.6px at 12% 18%,#fff,transparent),radial-gradient(1.2px 1.2px at 32% 9%,#fff,transparent),radial-gradient(1.4px 1.4px at 78% 14%,#fff,transparent),radial-gradient(1px 1px at 88% 30%,#fff,transparent),radial-gradient(1.3px 1.3px at 55% 22%,#fff,transparent),radial-gradient(1px 1px at 22% 36%,#fff,transparent),radial-gradient(1.2px 1.2px at 66% 6%,#fff,transparent);animation:twinkle 5s ease-in-out infinite alternate}
-body[data-scene=night] .stars{opacity:.9}
+.stars{position:absolute;inset:0 0 50% 0;opacity:0;transition:opacity 1.6s;background-image:radial-gradient(1.6px 1.6px at 12% 18%,#fff,transparent),radial-gradient(1.2px 1.2px at 32% 9%,#fff,transparent),radial-gradient(1.4px 1.4px at 78% 14%,#fff,transparent),radial-gradient(1px 1px at 88% 30%,#fff,transparent),radial-gradient(1.3px 1.3px at 55% 22%,#fff,transparent),radial-gradient(1px 1px at 22% 36%,#fff,transparent),radial-gradient(1.2px 1.2px at 66% 6%,#fff,transparent)}
+body[data-scene=night] .stars{opacity:.9;animation:twinkle 5s ease-in-out infinite alternate}
 @keyframes twinkle{to{filter:brightness(.55)}}
 .sun{position:absolute;left:50%;top:33%;width:124px;height:124px;margin:-62px 0 0 -62px;transition:transform 1.6s var(--ease),opacity 1.2s}
 .sun-core{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fffbe6,#fff0c0 55%,#ffe29a);box-shadow:0 0 60px 20px rgba(255,226,154,.45)}
@@ -57,7 +57,7 @@ body[data-scene=night] .wave path{fill:#ffd0a0}body[data-scene=night] .wave.w2 p
 .glint i{display:block;height:3px;border-radius:3px;background:#ffd9a8;animation:shimmer 3s ease-in-out infinite}
 .glint i:nth-child(1){width:90px}.glint i:nth-child(2){width:56px;animation-delay:.4s}.glint i:nth-child(3){width:26px;animation-delay:.8s}
 @keyframes shimmer{50%{opacity:.35;transform:scaleX(.7)}}
-body[data-scene=day] .glint,body[data-scene=night] .glint{opacity:0}
+body[data-scene=day] .glint,body[data-scene=night] .glint{opacity:0}body[data-scene=day] .glint i,body[data-scene=night] .glint i{animation:none}
 .plane{position:absolute;width:30px;height:30px;fill:#fff;left:-60px;top:16%;opacity:0;filter:drop-shadow(0 4px 8px rgba(80,30,60,.3))}
 .plane.fly{animation:fly 2.2s var(--ease) forwards}
 @keyframes fly{0%{opacity:0;transform:translate(0,40px) rotate(-14deg)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translate(calc(100vw + 120px),-70px) rotate(-8deg)}}
@@ -380,12 +380,12 @@ select.input{appearance:none;-webkit-appearance:none}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.6s;animation-timing-function:var(--ease)}
 ::view-transition-old(root){animation-name:vt-out}
 ::view-transition-new(root){animation-name:vt-in}
-@keyframes vt-out{to{opacity:0;transform:translateX(18%) scale(.96);filter:blur(6px)}}
-@keyframes vt-in{from{opacity:0;transform:translateX(-22%) scale(1.02);filter:blur(6px)}}
+@keyframes vt-out{to{opacity:0;transform:translateX(18%) scale(.96)}}
+@keyframes vt-in{from{opacity:0;transform:translateX(-22%) scale(1.02)}}
 html.nav-back::view-transition-old(root){animation-name:vt-out-back}
 html.nav-back::view-transition-new(root){animation-name:vt-in-back}
-@keyframes vt-out-back{to{opacity:0;transform:translateX(-18%) scale(.96);filter:blur(6px)}}
-@keyframes vt-in-back{from{opacity:0;transform:translateX(22%) scale(1.02);filter:blur(6px)}}
+@keyframes vt-out-back{to{opacity:0;transform:translateX(-18%) scale(.96)}}
+@keyframes vt-in-back{from{opacity:0;transform:translateX(22%) scale(1.02)}}
 ::view-transition-group(orb),::view-transition-group(topic-card){animation-duration:.7s;animation-timing-function:var(--ease)}
 ::view-transition-group(cta){animation-duration:.6s}
 #scene{view-transition-name:scene}

@@ -89,13 +89,20 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+// a saved copy may be shown at once, unless something was changed since this data last came from the internet
+let writes = 0;
+const freshAt = {};
 async function api(path, body, opts = {}) {
   const init = { method: body !== undefined || opts.method === 'POST' ? 'POST' : 'GET', headers: { 'x-mv': '1' }, credentials: 'same-origin' };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(body); }
+  const isGet = init.method === 'GET', mark = isGet ? writes : ++writes;
+  if (isGet && (freshAt[path] || 0) === mark) init.headers['x-mv-fast'] = String(mark);
   let res;
   try { res = await fetch('/api' + path, init); } catch { markOffline(true); throw Object.assign(new Error(init.method === 'POST' ? 'בלי אינטרנט אפשר רק לצפות' : 'אין חיבור לאינטרנט'), { offline: true }); }
-  markOffline(res.headers.get('x-mv-offline') === '1');
+  if (!isGet) writes++;
+  const saved = res.headers.get('x-mv-offline') === '1';
+  if (res.headers.get('x-mv-fast') !== '1') { markOffline(saved); if (isGet && res.ok && !saved) freshAt[path] = mark; } // otherwise the service worker reports the connection
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !opts.quiet401) { S.me = null; go('#/login'); throw new Error(data.error || 'צריך להתחבר'); }
   if (!res.ok) throw Object.assign(new Error(data.error || 'משהו השתבש'), { offline: res.headers.get('x-mv-offline') === '1' });
@@ -130,11 +137,33 @@ window.addEventListener('offline', () => markOffline(true));
 window.addEventListener('online', () => { markOffline(false); scheduleSync(true); if (!S.me && $('#noweb')) render(); });
 // a stuck connection came back after the saved copy was already shown: load fresh data from the next page on
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+  if (e.data?.type) return fromWorker(e.data);
   if (e.data !== 'mv-online') return;
   markOffline(false); S.list = null;
   const open = location.hash.split('/')[2];
   for (const id of Object.keys(S.vac)) if (id !== open) delete S.vac[id];
 });
+// the page was shown from the saved copy, and now the internet answered
+async function fromWorker(m) {
+  if (m.type === 'mv-net') return markOffline(!m.on);
+  if (Number(m.mark) !== writes) return; // something was changed meanwhile, so this answer is old
+  if (m.type === 'mv-out') { // the login is no longer valid
+    if (!S.me) return;
+    S.me = null; S.list = null; S.vac = {}; S.friends = null;
+    await dropOfflineData(); return go('#/login');
+  }
+  const app = $('#app'), parts = current.replace(/^#\/?/, '').split('/').filter(Boolean), path = m.key.replace('/api', '');
+  const busy = !!$('#layer').children.length || parts[4] === 'cost' || (app.contains(document.activeElement) && document.activeElement.matches('input,textarea,select'));
+  const redraw = (html) => { const y = app.scrollTop; paint(app, html); app.scrollTop = y; };
+  if (path === '/me') { if (S.me) S.me = m.data.user; }
+  else if (path === '/friends') { S.friends = m.data; const d = $('#frdot'); if (d) d.hidden = !m.data.incoming.length; if (parts[0] === 'friends' && !busy) redraw(await viewFriends(true)); }
+  else if (path === '/vacations') { S.list = m.data; if (!parts[0] && !busy) redraw(await viewHome(true)); }
+  else if (path.startsWith('/vacations/')) {
+    const id = path.split('/')[2], open = parts[0] === 'v' && parts[1] === id;
+    if (!open) { if (S.vac[id]) S.vac[id] = m.data; }
+    else if (!busy) { const y = app.scrollTop; S.vac[id] = m.data; await route(current); app.scrollTop = y; }
+  }
+}
 let syncing = null, lastSync = 0, syncTimer, syncForce = false;
 function scheduleSync(force) {
   if (force) syncForce = true;
@@ -595,8 +624,8 @@ function viewPeople(d) {
 }
 
 // ---------- views: friends & me ----------
-async function viewFriends() {
-  S.friends = await api('/friends');
+async function viewFriends(cached) {
+  if (!cached) S.friends = await api('/friends');
   const f = S.friends;
   return `<section class="page">
     <div class="top"><button class="back" data-act="go" data-h="#/me">${icon('back')}החשבון שלי</button></div>

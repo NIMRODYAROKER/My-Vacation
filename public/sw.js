@@ -30,7 +30,7 @@ const fileKey = (url) => url.pathname.replace(/\/+$/, ''); // one copy per file,
 const fromCache = (res) => { const h = new Headers(res.headers); h.set('x-mv-offline', '1'); return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); };
 
 // weak reception: a request can hang for a minute without failing, so when there is a saved copy we wait only a few seconds for the internet
-const WAIT = 3500, WAIT_WEAK = 400, WAIT_NONE = 15000;
+const WAIT = 3500, WAIT_PAGE = 1000, WAIT_WEAK = 400, WAIT_NONE = 15000;
 let weakUntil = 0;
 const waitTime = () => Date.now() < weakUntil ? WAIT_WEAK : WAIT;
 // the whole answer, not just its start, so a download that stalls in the middle counts as hanging too
@@ -42,6 +42,29 @@ async function whole(req, limit) {
 }
 function within(promise, ms) {
   return new Promise((ok, no) => { const t = setTimeout(() => no(new Error('slow')), ms); promise.then(ok, no).finally(() => clearTimeout(t)); });
+}
+
+// the saved copy was already shown: check with the internet on the side, and tell the page only what changed
+async function refresh(req, key, old, clientId) {
+  const mark = req.headers.get('x-mv-fast');
+  const tell = async (m) => { const w = clientId && await self.clients.get(clientId); if (w) w.postMessage({ ...m, key, mark }); };
+  const slow = setTimeout(() => { weakUntil = Date.now() + 20000; tell({ type: 'mv-net', on: false }); }, WAIT);
+  try {
+    const res = await whole(req, WAIT_NONE);
+    clearTimeout(slow); weakUntil = 0;
+    await tell({ type: 'mv-net', on: true });
+    if (res.status === 401) return tell({ type: 'mv-out' });
+    if (!res.ok) return;
+    const text = await res.clone().text();
+    if (await caches.has(DATA)) await caches.open(DATA).then(d => d.put(key, res)).catch(() => { });
+    if (text !== await old) await tell({ type: 'mv-fresh', data: JSON.parse(text) });
+  } catch { clearTimeout(slow); await tell({ type: 'mv-net', on: false }); }
+}
+// a new version of the site is kept only together with its own script and style, so the saved site is always complete
+async function keepPage(c, res) {
+  const html = await res.clone().text();
+  for (const [, u] of html.matchAll(/(?:src|href)="(\/app\.(?:js|css)\?v=\d+)"/g)) if (!(await c.match(u))) await c.add(u);
+  await c.put('/', res);
 }
 
 self.addEventListener('fetch', (e) => {
@@ -58,6 +81,12 @@ self.addEventListener('fetch', (e) => {
       const c = await caches.has(DATA) ? await caches.open(DATA) : null;
       const hit = c && await c.match(key);
       if (!hit && isFile) return fetch(req).catch(offlineJson);
+      if (hit && isFile && !url.searchParams.has('dl')) return hit; // a document never changes after it was added
+      if (hit && req.headers.has('x-mv-fast')) {
+        e.waitUntil(refresh(req, key, hit.clone().text(), e.clientId));
+        const h = new Headers(hit.headers); h.set('x-mv-fast', '1');
+        return new Response(hit.body, { status: hit.status, headers: h });
+      }
       let late = false;
       const net = whole(req, WAIT_NONE).then(async (res) => {
         weakUntil = 0;
@@ -81,16 +110,18 @@ self.addEventListener('fetch', (e) => {
     const c = await caches.open(SHELL);
     const nav = req.mode === 'navigate';
     const hit = await c.match(nav ? '/' : req);
+    if (hit && url.pathname.startsWith('/vendor/')) return hit; // when these files are replaced, change the SHELL name
     // another version of the same file is only a last resort
     const older = hit || (nav ? null : (await c.matchAll(req, { ignoreSearch: true })).pop());
     const net = whole(req, older ? WAIT_NONE : 0).then((res) => {
       weakUntil = 0;
-      if (res.ok && res.type === 'basic') c.put(nav ? '/' : req, res.clone()).catch(() => { });
+      if (res.ok && res.type === 'basic') { const copy = res.clone(); e.waitUntil((nav ? keepPage(c, copy) : c.put(req, copy)).catch(() => { })); }
       return res;
     });
     e.waitUntil(net.catch(() => { }));
     if (!older) return net.catch(() => Response.error());
-    try { return await within(net, hit ? waitTime() : WAIT_NONE); }
+    if (hit && !nav) return hit; // same version number = same file, no need to wait
+    try { return await within(net, hit ? Math.min(waitTime(), navigator.onLine ? WAIT_PAGE : 0) : WAIT_NONE); }
     catch (err) {
       if (err.message === 'slow') weakUntil = Date.now() + 20000;
       return older;
